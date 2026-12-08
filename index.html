@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <meta name="description" content="3D 地铁跑酷网页版（Subway Dash）：舒适跑酷节奏、经典角色 Jake、涂鸦铁道与金币商城，打开链接即玩！" />
+    <meta name="theme-color" content="#1e90ff" />
+    <meta property="og:title" content="地铁跑酷 · Subway Dash" />
+    <meta property="og:description" content="打开链接即可畅玩的 3D 地铁跑酷网页游戏！" />
+    <title>地铁跑酷 · Subway Dash</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/three.module.min.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="game-shell">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- In-Game HUD -->
+      <div id="hud" class="hidden">
+        <div class="hud-top">
+          <div class="hud-top-left">
+            <button id="pause-btn" class="arcade-icon-btn" type="button" aria-label="暂停">⏸</button>
+            <button id="mute-btn" class="arcade-icon-btn" type="button" aria-label="静音">🔊</button>
+            <div id="speed-badge" class="speed-badge">舒适默认 · 50 km/h</div>
+          </div>
+
+          <div class="hud-top-right">
+            <div class="score-cluster">
+              <span id="multiplier-badge" class="multiplier-badge">x1</span>
+              <span id="score-value" class="score-value">000000</span>
+            </div>
+            <div class="coin-pill">
+              <span class="coin-dot"></span>
+              <span id="coins-value">0</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="powerup-list" class="powerup-list"></div>
+
+        <div class="hud-bottom-left">
+          <button id="hoverboard-btn" class="hoverboard-btn" type="button">
+            <span class="hb-icon">🛹</span>
+            <span class="hb-text">滑板 <kbd>Space</kbd></span>
+            <span id="hoverboard-count" class="hb-count">3</span>
+          </button>
+          <button id="headstart-btn" class="quick-boost-btn hidden" type="button">
+            <span>🚀 超级起跑 <kbd>E</kbd></span>
+            <span id="headstart-count" class="hb-count">0</span>
+          </button>
+          <button id="booster-btn" class="quick-boost-btn gold hidden" type="button">
+            <span>⚡ 倍增卡 <kbd>Q</kbd></span>
+            <span id="booster-count" class="hb-count">0</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Title / Menu Overlay -->
+      <div id="menu-overlay" class="overlay">
+        <div class="title-banner">
+          <div class="title-tag">3D 城市铁道跑酷</div>
+          <h1 class="game-title">
+            <span class="title-cn">地铁跑酷</span>
+            <span class="title-en">SUBWAY DASH</span>
+          </h1>
+        </div>
+
+        <div class="menu-card">
+          <div class="record-row">
+            <div class="record-chip">
+              <span class="record-label">最高纪录</span>
+              <span id="menu-best" class="record-num">000000</span>
+            </div>
+            <div class="record-chip gold">
+              <span class="record-label">累计金币</span>
+              <span id="menu-total-coins" class="record-num">0</span>
+            </div>
+          </div>
+
+          <div class="speed-section">
+            <div class="section-label">选择奔跑速度（默认舒适慢节奏）</div>
+            <div id="menu-speed-options" class="speed-options"></div>
+          </div>
+
+          <div class="menu-actions-row">
+            <button id="start-btn" class="play-btn" type="button">点击开始奔跑</button>
+            <button id="open-shop-btn" class="shop-entry-btn" type="button">🛒 金币商城</button>
+          </div>
+
+          <div class="controls-guide">
+            <span><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> 换道</span>
+            <span><kbd>↑</kbd> / <kbd>W</kbd> 跳跃</span>
+            <span><kbd>↓</kbd> / <kbd>S</kbd> 翻滚/速降</span>
+            <span><kbd>Space</kbd> / 双击 滑板</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pause-overlay" class="overlay hidden">
+        <div class="modal-card">
+          <h2 class="modal-title">游戏暂停</h2>
+          <div class="speed-section">
+            <div class="section-label">随时切换跑酷速度</div>
+            <div id="pause-speed-options" class="speed-options"></div>
+          </div>
+          <div class="modal-actions">
+            <button id="resume-btn" class="play-btn" type="button">继续奔跑</button>
+            <button id="pause-restart-btn" class="secondary-btn" type="button">重新开始</button>
+            <button id="pause-menu-btn" class="ghost-btn" type="button">返回主界面</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div id="gameover-overlay" class="overlay hidden">
+        <div class="modal-card gameover-card">
+          <div id="go-new-record" class="new-record-ribbon hidden">🏆 新纪录!</div>
+          <h2 class="modal-title">追捕结束!</h2>
+          <div class="stats-grid">
+            <div class="stat-box highlight">
+              <span class="stat-label">本局得分</span>
+              <span id="go-score" class="stat-val">000000</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">奔跑距离</span>
+              <span id="go-distance" class="stat-val">0 m</span>
+            </div>
+            <div class="stat-box gold">
+              <span class="stat-label">收集金币</span>
+              <span id="go-coins" class="stat-val">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">历史最高</span>
+              <span id="go-best" class="stat-val">000000</span>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button id="restart-btn" class="play-btn" type="button">再来一局</button>
+            <button id="go-shop-btn" class="shop-entry-btn" type="button">🛒 金币商城</button>
+            <button id="go-menu-btn" class="ghost-btn" type="button">返回主界面</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Coin Shop Overlay -->
+      <div id="shop-overlay" class="overlay hidden">
+        <div class="shop-card">
+          <div class="shop-header">
+            <h2 class="shop-title">🛒 金币商城</h2>
+            <div class="shop-header-right">
+              <div class="coin-pill">
+                <span class="coin-dot"></span>
+                <span id="shop-coins-value">0</span>
+              </div>
+              <button id="close-shop-btn" class="shop-close-btn" type="button" aria-label="关闭商城">✕</button>
+            </div>
+          </div>
+
+          <div id="shop-tabs" class="shop-tabs">
+            <button type="button" class="shop-tab active" data-tab="consumables">道具补给</button>
+            <button type="button" class="shop-tab" data-tab="upgrades">能力升级</button>
+            <button type="button" class="shop-tab" data-tab="skins">角色皮肤</button>
+            <button type="button" class="shop-tab" data-tab="boards">炫酷滑板</button>
+          </div>
+
+          <div id="shop-toast" class="shop-toast hidden"></div>
+          <div id="shop-grid" class="shop-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

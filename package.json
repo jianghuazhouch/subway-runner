@@ -1,0 +1,13 @@
+{
+  "name": "subway-runner",
+  "version": "1.0.0",
+  "description": "3D Subway Surfers-style endless runner web game",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/simulation.test.js && node tests/shop.test.js"
+  },
+  "dependencies": {
+    "three": "^0.174.0"
+  }
+}
