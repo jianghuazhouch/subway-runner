@@ -19,6 +19,8 @@ import {
   PLAYER_ROLL_HEIGHT,
   POWERUP_DURATIONS,
   RAMP_LENGTH,
+  REVIVE_BASE_COST,
+  REVIVE_COUNTDOWN,
   ROLL_DURATION,
   SPAWN_AHEAD_Z,
   SPEED_MODES,
@@ -50,19 +52,22 @@ export class GameSimulation {
     this.distance = 0;
     this.score = 0;
     this.coins = 0;
-    this.baseMultiplier = 1;
-    this.runMultiplier = 1;
+    this.baseMultiplier = loadout?.baseMultiplier ?? 1;
+    this.runMultiplier = this.baseMultiplier;
     this.powerupDurations = {
       ...POWERUP_DURATIONS,
       ...(loadout?.powerupDurations || {}),
     };
     this.hoverboardStock = loadout?.hoverboardStock ?? INITIAL_HOVERBOARD_STOCK;
+    this.reviveCardStock = loadout?.reviveCardStock ?? 0;
     this.headstartStock = loadout?.headstartStock ?? 0;
     this.boosterStock = loadout?.boosterStock ?? 0;
     this.boardAbility = loadout?.boardAbility ?? 'none';
     this.runElapsed = 0;
     this.headstartUsed = false;
     this.boosterUsed = false;
+    this.reviveCount = 0;
+    this.reviveTimer = 0;
 
     this.player = {
       lane: 0,
@@ -196,7 +201,9 @@ export class GameSimulation {
     if (this.player.grounded || this.player.airTime < 0.08) {
       const hasSneakers = this.powerups.sneakers > 0;
       const hasBoardJump =
-        !hasSneakers && this.powerups.hoverboard > 0 && this.boardAbility === 'super_jump';
+        !hasSneakers &&
+        this.powerups.hoverboard > 0 &&
+        (this.boardAbility === 'super_jump' || this.boardAbility === 'all_star');
       this.player.vy = hasSneakers
         ? SUPER_JUMP_VELOCITY
         : hasBoardJump
@@ -239,9 +246,61 @@ export class GameSimulation {
     if (this.powerups.hoverboard > 0 || this.hoverboardStock <= 0) return false;
     if (this.powerups.jetpack > 0) return false;
     this.hoverboardStock -= 1;
-    const bonus = this.boardAbility === 'long_shield' ? 5 : 0;
+    const bonus =
+      this.boardAbility === 'long_shield' || this.boardAbility === 'all_star'
+        ? 5
+        : this.boardAbility === 'shield_plus_3'
+          ? 3
+          : 0;
     this.powerups.hoverboard = (this.powerupDurations.hoverboard || POWERUP_DURATIONS.hoverboard) + bonus;
     this.emit('hoverboard_on', { stock: this.hoverboardStock });
+    return true;
+  }
+
+  getReviveCost() {
+    return REVIVE_BASE_COST * Math.pow(2, Math.min(this.reviveCount, 4));
+  }
+
+  revive({ useCard = false } = {}) {
+    if (this.status !== 'revive') return false;
+    if (useCard) {
+      if (this.reviveCardStock <= 0) return false;
+      this.reviveCardStock -= 1;
+    }
+
+    this.status = 'playing';
+    this.reviveCount += 1;
+    this.reviveTimer = 0;
+
+    // Clear nearby hazards so revive landing is 100% safe
+    this.obstacles = this.obstacles.filter((obs) => obs.z < -42 || obs.z > 12);
+    this.player.lane = 0;
+    this.player.prevLane = 0;
+    this.player.x = 0;
+    this.player.y = 0;
+    this.player.vy = 0;
+    this.player.grounded = true;
+    this.player.onTrain = false;
+    this.player.isRolling = false;
+    this.player.rollTimer = 0;
+    this.player.stumbleTimer = 0;
+    this.player.graceTimer = 2.2;
+    this.player.bufferedAction = null;
+    this.player.bufferTimer = 0;
+
+    this.guard.catching = false;
+    this.guard.closeness = 0.25;
+    this.guard.z = 5.2;
+
+    this.emit('revive', { useCard, reviveCount: this.reviveCount });
+    return true;
+  }
+
+  finishToGameOver() {
+    if (this.status !== 'revive') return false;
+    this.status = 'gameover';
+    this.reviveTimer = 0;
+    this.emit('gameover');
     return true;
   }
 
@@ -339,7 +398,8 @@ export class GameSimulation {
       return;
     }
 
-    this.status = 'gameover';
+    this.status = 'revive';
+    this.reviveTimer = REVIVE_COUNTDOWN;
     this.guard.catching = true;
     this.guard.closeness = 1.0;
     this.guard.z = 0.9;
@@ -349,6 +409,14 @@ export class GameSimulation {
   step(rawDt) {
     const dt = Math.min(Math.max(rawDt || 0, 0), 0.05);
     if (dt === 0) return;
+
+    if (this.status === 'revive') {
+      this.reviveTimer = Math.max(0, this.reviveTimer - dt);
+      if (this.reviveTimer === 0) {
+        this.finishToGameOver();
+      }
+      return;
+    }
 
     if (this.status === 'menu' || this.status === 'paused' || this.status === 'gameover') {
       if (this.status === 'menu') {
@@ -482,9 +550,12 @@ export class GameSimulation {
       coin.z += dz;
       coin.spin += dt * 4.5;
 
-      // Magnet attraction (or mini-magnet passive from Golden Bolt board)
+      // Magnet attraction (or mini-magnet passive from Golden Bolt / Phantom King board)
       const hasFullMagnet = this.powerups.magnet > 0;
-      const hasBoardMagnet = !hasFullMagnet && this.powerups.hoverboard > 0 && this.boardAbility === 'mini_magnet';
+      const hasBoardMagnet =
+        !hasFullMagnet &&
+        this.powerups.hoverboard > 0 &&
+        (this.boardAbility === 'mini_magnet' || this.boardAbility === 'all_star');
       if ((hasFullMagnet || hasBoardMagnet) && !coin.collected) {
         const distZ = coin.z;
         const range = hasFullMagnet ? -24 : -12;
@@ -602,8 +673,10 @@ export class GameSimulation {
       const dz = coin.z;
       if (dx * dx + dy * dy + dz * dz < 1.55 * 1.55) {
         coin.collected = true;
-        this.coins += 1;
-        this.score += 10 * this.runMultiplier;
+        const coinGain =
+          this.powerups.hoverboard > 0 && this.boardAbility === 'double_coins' ? 2 : 1;
+        this.coins += coinGain;
+        this.score += 10 * coinGain * this.runMultiplier;
         this.emit('coin', { x: coin.x, y: coin.y, z: coin.z });
       }
     }

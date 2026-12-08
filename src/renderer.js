@@ -163,6 +163,9 @@ export class SubwayRenderer {
       } else if (ev.type === 'crash') {
         this.particles.burst(sim.player.x, sim.player.y + 1.0, 0, 0xff5252, 16, 6.2);
         this.triggerShake(0.55, 0.4);
+      } else if (ev.type === 'revive') {
+        this.particles.burst(sim.player.x, sim.player.y + 1.1, 0, 0x42d42a, 22, 6.6);
+        this.particles.burst(sim.player.x, sim.player.y + 1.1, 0, 0xffd52e, 14, 5.2);
       } else if (ev.type === 'land') {
         this.particles.burst(sim.player.x, sim.player.y + 0.1, 0, 0xd7ccc8, 5, 2.5);
       }

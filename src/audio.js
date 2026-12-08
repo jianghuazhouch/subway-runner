@@ -95,6 +95,11 @@ export class SoundEngine {
       } else if (ev.type === 'crash') {
         this.playTone({ freq: 190, endFreq: 55, duration: 0.35, type: 'sawtooth', gain: 0.18 });
         this.playTone({ freq: 130, endFreq: 45, duration: 0.4, type: 'triangle', gain: 0.18, delay: 0.05 });
+      } else if (ev.type === 'revive') {
+        this.playTone({ freq: 523, duration: 0.1, type: 'triangle', gain: 0.14 });
+        this.playTone({ freq: 659, duration: 0.1, type: 'triangle', gain: 0.14, delay: 0.07 });
+        this.playTone({ freq: 784, duration: 0.12, type: 'triangle', gain: 0.15, delay: 0.14 });
+        this.playTone({ freq: 1047, duration: 0.2, type: 'triangle', gain: 0.16, delay: 0.21 });
       }
     }
   }

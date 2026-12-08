@@ -16,6 +16,29 @@ function syncCosmetics() {
 }
 syncCosmetics();
 
+function handleReviveWithCoins() {
+  sound.unlock();
+  if (sim.status !== 'revive') return false;
+  const cost = sim.getReviveCost();
+  if (shop.coins + sim.coins < cost) return false;
+
+  const fromWallet = Math.min(shop.coins, cost);
+  const fromRun = cost - fromWallet;
+  if (fromWallet > 0) shop.spendCoins(fromWallet);
+  if (fromRun > 0) sim.coins = Math.max(0, sim.coins - fromRun);
+  return sim.revive({ useCard: false });
+}
+
+function handleReviveWithCard() {
+  sound.unlock();
+  if (sim.status !== 'revive') return false;
+  if (sim.revive({ useCard: true })) {
+    shop.consumeItem('reviveCards');
+    return true;
+  }
+  return false;
+}
+
 const ui = new GameUI({
   shop,
   onStart: () => {
@@ -57,12 +80,29 @@ const ui = new GameUI({
     if (isPurchase) sound.playPurchase();
     syncCosmetics();
   },
+  onReviveCoins: handleReviveWithCoins,
+  onReviveCard: handleReviveWithCard,
+  onReviveSkip: () => {
+    sound.unlock();
+    sim.finishToGameOver();
+  },
 });
 
 attachInputHandlers({
   canvas,
   onAction: (action) => {
     sound.unlock();
+    if (sim.status === 'revive') {
+      if (action === 'hoverboard' || action === 'confirm') {
+        if (!handleReviveWithCard()) {
+          handleReviveWithCoins();
+        }
+      } else if (action === 'pause') {
+        sim.finishToGameOver();
+      }
+      return;
+    }
+
     if (action === 'left') sim.moveLeft();
     else if (action === 'right') sim.moveRight();
     else if (action === 'jump') sim.jump();

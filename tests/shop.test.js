@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import { ShopStore } from '../src/shop.js';
+import {
+  SHOP_BOARDS,
+  SHOP_CONSUMABLES,
+  SHOP_SKINS,
+  SHOP_UPGRADES,
+  ShopStore,
+} from '../src/shop.js';
 import { GameSimulation } from '../src/simulation.js';
 import { JETPACK_Y, LANE_WIDTH, POWERUP_DURATIONS } from '../src/constants.js';
 
@@ -12,59 +18,77 @@ function createMemoryStorage() {
   };
 }
 
+function testExpandedCatalogCounts() {
+  assert.equal(SHOP_CONSUMABLES.length, 6);
+  assert.equal(SHOP_UPGRADES.length, 6);
+  assert.equal(SHOP_SKINS.length, 8);
+  assert.equal(SHOP_BOARDS.length, 7);
+}
+
 function testShopStorePersistenceAndPurchases() {
   const storage = createMemoryStorage();
   const shop = new ShopStore(storage);
 
   assert.equal(shop.coins, 0);
   assert.equal(shop.state.inventory.hoverboards, 3);
+  assert.equal(shop.state.inventory.reviveCards, 0);
   assert.equal(shop.getEquippedSkin().id, 'classic_jake');
   assert.equal(shop.getEquippedBoard().id, 'neon_cyan');
 
   // Cannot buy without coins
   assert.equal(shop.buyConsumable('hoverboard_1').ok, false);
+  assert.equal(shop.spendCoins(30), false);
 
-  // Add coins and test consumable purchase + consumption
-  shop.addCoins(1200);
-  assert.equal(shop.coins, 1200);
+  // Add coins and test consumable purchase + consumption + spendCoins
+  shop.addCoins(2000);
+  assert.equal(shop.coins, 2000);
   assert.equal(shop.buyConsumable('hoverboard_3').ok, true);
-  assert.equal(shop.state.inventory.hoverboards, 6);
-  assert.equal(shop.coins, 1080);
-
+  assert.equal(shop.buyConsumable('revive_card_3').ok, true);
   assert.equal(shop.buyConsumable('headstart_1').ok, true);
   assert.equal(shop.buyConsumable('booster_1').ok, true);
+  assert.equal(shop.state.inventory.hoverboards, 6);
+  assert.equal(shop.state.inventory.reviveCards, 3);
   assert.equal(shop.state.inventory.headstarts, 1);
   assert.equal(shop.state.inventory.boosters, 1);
 
+  assert.equal(shop.spendCoins(30), true);
   assert.equal(shop.consumeItem('hoverboards'), true);
+  assert.equal(shop.consumeItem('reviveCards'), true);
   assert.equal(shop.state.inventory.hoverboards, 5);
+  assert.equal(shop.state.inventory.reviveCards, 2);
 
-  // Test upgrades up to Lv.5
+  // Test upgrades including hoverboard duration and permanent score_mult
   assert.equal(shop.buyUpgrade('jetpack').ok, true);
-  assert.equal(shop.state.upgrades.jetpack, 1);
+  assert.equal(shop.buyUpgrade('hoverboard').ok, true);
+  assert.equal(shop.buyUpgrade('score_mult').ok, true);
   const durs = shop.getPowerupDurations();
   assert.equal(durs.jetpack, POWERUP_DURATIONS.jetpack + 2.0);
+  assert.equal(durs.hoverboard, POWERUP_DURATIONS.hoverboard + 3.0);
+  assert.equal(shop.buildRunLoadout().baseMultiplier, 2);
 
-  // Buy & equip skin and board
-  assert.equal(shop.buyOrEquipSkin('street_dark').ok, true);
-  assert.equal(shop.getEquippedSkin().id, 'street_dark');
-  assert.equal(shop.buyOrEquipBoard('flame_red').ok, true);
-  assert.equal(shop.getEquippedBoard().id, 'flame_red');
+  // Buy & equip new skin and board
+  assert.equal(shop.buyOrEquipSkin('fresh_mint').ok, true);
+  assert.equal(shop.getEquippedSkin().id, 'fresh_mint');
+  assert.equal(shop.buyOrEquipBoard('phantom_king').ok, true);
+  assert.equal(shop.getEquippedBoard().id, 'phantom_king');
 
   // Verify persistence across new instance
   const shop2 = new ShopStore(storage);
   assert.equal(shop2.state.inventory.hoverboards, 5);
-  assert.equal(shop2.state.upgrades.jetpack, 1);
-  assert.equal(shop2.getEquippedSkin().id, 'street_dark');
-  assert.equal(shop2.getEquippedBoard().id, 'flame_red');
+  assert.equal(shop2.state.inventory.reviveCards, 2);
+  assert.equal(shop2.state.upgrades.hoverboard, 1);
+  assert.equal(shop2.state.upgrades.score_mult, 1);
+  assert.equal(shop2.getEquippedSkin().id, 'fresh_mint');
+  assert.equal(shop2.getEquippedBoard().id, 'phantom_king');
 }
 
 function testSimulationLoadoutUpgradesAndBoosters() {
   const storage = createMemoryStorage();
   const shop = new ShopStore(storage);
-  shop.addCoins(2000);
+  shop.addCoins(2500);
   shop.buyUpgrade('magnet');
   shop.buyUpgrade('magnet');
+  shop.buyUpgrade('score_mult');
   shop.buyConsumable('headstart_1');
   shop.buyConsumable('booster_1');
   shop.buyOrEquipBoard('aurora_violet'); // long_shield (+5s)
@@ -74,6 +98,8 @@ function testSimulationLoadoutUpgradesAndBoosters() {
   sim.status = 'playing';
   sim.obstacles = [];
   sim.nextPatternZ = -9999;
+
+  assert.equal(sim.baseMultiplier, 2);
 
   // Upgraded magnet duration
   sim.applyPowerup('magnet');
@@ -85,8 +111,8 @@ function testSimulationLoadoutUpgradesAndBoosters() {
 
   // Score booster adds +2 baseMultiplier
   assert.equal(sim.activateScoreBooster(), true);
-  assert.equal(sim.baseMultiplier, 3);
-  assert.equal(sim.activateScoreBooster(), false); // only once per run
+  assert.equal(sim.baseMultiplier, 4);
+  assert.equal(sim.activateScoreBooster(), false);
 
   // Headstart activates jetpack flight
   assert.equal(sim.activateHeadstart(), true);
@@ -96,48 +122,42 @@ function testSimulationLoadoutUpgradesAndBoosters() {
 }
 
 function testSpecialBoardPassives() {
-  // flame_red: super_jump (+18% jump height)
-  const simJump = new GameSimulation();
-  simJump.startRun('comfort', { boardAbility: 'super_jump', hoverboardStock: 1 });
-  simJump.status = 'playing';
-  simJump.obstacles = [];
-  simJump.nextPatternZ = -9999;
-  simJump.activateHoverboard();
-  simJump.jump();
-  let maxBoardY = 0;
-  for (let i = 0; i < 60; i++) {
-    simJump.step(1 / 60);
-    if (simJump.player.y > maxBoardY) maxBoardY = simJump.player.y;
-  }
+  // sakura_drift: shield_plus_3 (+3s)
+  const simSakura = new GameSimulation();
+  simSakura.startRun('comfort', { boardAbility: 'shield_plus_3', hoverboardStock: 1 });
+  simSakura.status = 'playing';
+  simSakura.activateHoverboard();
+  assert.equal(simSakura.powerups.hoverboard, POWERUP_DURATIONS.hoverboard + 3);
 
-  const simNormal = new GameSimulation();
-  simNormal.startRun('comfort', { boardAbility: 'none', hoverboardStock: 1 });
-  simNormal.status = 'playing';
-  simNormal.obstacles = [];
-  simNormal.nextPatternZ = -9999;
-  simNormal.jump();
-  let maxNormalY = 0;
-  for (let i = 0; i < 60; i++) {
-    simNormal.step(1 / 60);
-    if (simNormal.player.y > maxNormalY) maxNormalY = simNormal.player.y;
-  }
-  assert.ok(maxBoardY > maxNormalY + 0.6, `Expected flame_red jump (${maxBoardY}) > normal (${maxNormalY})`);
+  // emerald_dash: double_coins while on hoverboard
+  const simEmerald = new GameSimulation();
+  simEmerald.startRun('comfort', { boardAbility: 'double_coins', hoverboardStock: 1 });
+  simEmerald.status = 'playing';
+  simEmerald.obstacles = [];
+  simEmerald.coinsList = [];
+  simEmerald.nextPatternZ = -9999;
+  simEmerald.activateHoverboard();
+  simEmerald.addCoin(0, 0.85, -3);
+  for (let i = 0; i < 30; i++) simEmerald.step(1 / 60);
+  assert.equal(simEmerald.coins, 2, 'emerald_dash should double coin pickups while on board');
 
-  // golden_bolt: mini_magnet pulls adjacent lane coin within 12m
-  const simMag = new GameSimulation();
-  simMag.startRun('comfort', { boardAbility: 'mini_magnet', hoverboardStock: 1 });
-  simMag.status = 'playing';
-  simMag.obstacles = [];
-  simMag.coinsList = [];
-  simMag.nextPatternZ = -9999;
-  simMag.activateHoverboard();
-  simMag.addCoin(LANE_WIDTH, 0.85, -6);
-  for (let i = 0; i < 45; i++) simMag.step(1 / 60);
-  assert.equal(simMag.coins, 1, 'golden_bolt mini_magnet should pull adjacent coin');
+  // phantom_king: all_star (shield +5s, super jump, mini_magnet)
+  const simPhantom = new GameSimulation();
+  simPhantom.startRun('comfort', { boardAbility: 'all_star', hoverboardStock: 1 });
+  simPhantom.status = 'playing';
+  simPhantom.obstacles = [];
+  simPhantom.coinsList = [];
+  simPhantom.nextPatternZ = -9999;
+  simPhantom.activateHoverboard();
+  assert.equal(simPhantom.powerups.hoverboard, POWERUP_DURATIONS.hoverboard + 5);
+  simPhantom.addCoin(LANE_WIDTH, 0.85, -6);
+  for (let i = 0; i < 45; i++) simPhantom.step(1 / 60);
+  assert.equal(simPhantom.coins, 1, 'phantom_king all_star should pull adjacent coin');
 }
 
+testExpandedCatalogCounts();
 testShopStorePersistenceAndPurchases();
 testSimulationLoadoutUpgradesAndBoosters();
 testSpecialBoardPassives();
 
-console.log('All shop & integration tests passed (3/3 suites).');
+console.log('All shop & integration tests passed (4/4 suites).');

@@ -118,6 +118,25 @@
         </div>
       </div>
 
+      <!-- Revive ("Save Me") Overlay -->
+      <div id="revive-overlay" class="overlay hidden">
+        <div class="modal-card revive-card">
+          <h2 class="modal-title">💫 要继续奔跑吗？</h2>
+          <div class="revive-timer-wrap">
+            <div class="revive-timer-track">
+              <div id="revive-timer-bar" class="revive-timer-bar"></div>
+            </div>
+            <div id="revive-timer-text" class="revive-timer-text">5.0s 后结算</div>
+          </div>
+          <div id="revive-wallet-text" class="revive-wallet-text">可用金币：0</div>
+          <div class="modal-actions">
+            <button id="revive-card-btn" class="play-btn hidden" type="button">❤️ 使用复活卡免费复活</button>
+            <button id="revive-coin-btn" class="shop-entry-btn" type="button">🪙 消耗 30 金币立即复活</button>
+            <button id="revive-skip-btn" class="ghost-btn" type="button">放弃复活，查看结算</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Game Over Overlay -->
       <div id="gameover-overlay" class="overlay hidden">
         <div class="modal-card gameover-card">

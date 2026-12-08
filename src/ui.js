@@ -1,4 +1,4 @@
-import { POWERUP_DURATIONS, SPEED_MODES } from './constants.js';
+import { POWERUP_DURATIONS, REVIVE_COUNTDOWN, SPEED_MODES } from './constants.js';
 import {
   SHOP_BOARDS,
   SHOP_CONSUMABLES,
@@ -29,6 +29,9 @@ export class GameUI {
     onHeadstart,
     onBooster,
     onShopChange,
+    onReviveCoins,
+    onReviveCard,
+    onReviveSkip,
   }) {
     this.shop = shop;
     this.callbacks = {
@@ -42,6 +45,9 @@ export class GameUI {
       onHeadstart,
       onBooster,
       onShopChange,
+      onReviveCoins,
+      onReviveCard,
+      onReviveSkip,
     };
 
     this.bestScore = Number(localStorage.getItem(STORAGE_BEST_KEY) || 0);
@@ -96,6 +102,14 @@ export class GameUI {
       shopTabs: document.getElementById('shop-tabs'),
       shopToast: document.getElementById('shop-toast'),
       shopGrid: document.getElementById('shop-grid'),
+
+      reviveOverlay: document.getElementById('revive-overlay'),
+      reviveTimerBar: document.getElementById('revive-timer-bar'),
+      reviveTimerText: document.getElementById('revive-timer-text'),
+      reviveWalletText: document.getElementById('revive-wallet-text'),
+      reviveCardBtn: document.getElementById('revive-card-btn'),
+      reviveCoinBtn: document.getElementById('revive-coin-btn'),
+      reviveSkipBtn: document.getElementById('revive-skip-btn'),
     };
 
     this.renderSpeedButtons(this.els.menuSpeedOptions);
@@ -140,6 +154,9 @@ export class GameUI {
     this.els.openShopBtn.addEventListener('click', () => this.openShop());
     this.els.goShopBtn.addEventListener('click', () => this.openShop());
     this.els.closeShopBtn.addEventListener('click', () => this.closeShop());
+    this.els.reviveCardBtn.addEventListener('click', () => this.callbacks.onReviveCard?.());
+    this.els.reviveCoinBtn.addEventListener('click', () => this.callbacks.onReviveCoins?.());
+    this.els.reviveSkipBtn.addEventListener('click', () => this.callbacks.onReviveSkip?.());
 
     const tabBtns = this.els.shopTabs.querySelectorAll('.shop-tab');
     for (const btn of tabBtns) {
@@ -218,7 +235,11 @@ export class GameUI {
         const isMax = lvl >= maxLvl;
         const nextCost = isMax ? 0 : cfg.costs[lvl];
         const canBuy = !isMax && this.shop.coins >= nextCost;
-        const curDur = (cfg.base + lvl * cfg.step).toFixed(1);
+        const curVal = cfg.base + lvl * cfg.step;
+        const statText =
+          cfg.unit === '倍'
+            ? `当前基础倍率：x${curVal}`
+            : `当前持续：${curVal.toFixed(1)} 秒`;
 
         let pips = '<div class="upgrade-pips">';
         for (let i = 0; i < maxLvl; i++) {
@@ -234,7 +255,7 @@ export class GameUI {
             <div class="shop-item-info">
               <div class="shop-item-name">${cfg.name} Lv.${lvl}/${maxLvl}</div>
               <div class="shop-item-desc">${cfg.desc}</div>
-              <div class="shop-item-meta">当前持续：${curDur} 秒</div>
+              <div class="shop-item-meta">${statText}</div>
               ${pips}
             </div>
           </div>
@@ -368,8 +389,31 @@ export class GameUI {
     this.els.shopOverlay.classList.toggle('hidden', !this.shopOpen);
     this.els.menuOverlay.classList.toggle('hidden', this.shopOpen || sim.status !== 'menu');
     this.els.pauseOverlay.classList.toggle('hidden', sim.status !== 'paused');
+    this.els.reviveOverlay.classList.toggle('hidden', sim.status !== 'revive');
     this.els.gameoverOverlay.classList.toggle('hidden', this.shopOpen || sim.status !== 'gameover');
     this.els.hud.classList.toggle('hidden', sim.status === 'menu');
+
+    if (sim.status === 'revive') {
+      const pct = Math.min(100, Math.max(0, (sim.reviveTimer / REVIVE_COUNTDOWN) * 100));
+      const cost = sim.getReviveCost();
+      const totalAvail = this.shop.coins + sim.coins;
+      const canAfford = totalAvail >= cost;
+
+      this.els.reviveTimerBar.style.width = `${pct}%`;
+      this.els.reviveTimerText.textContent = `${sim.reviveTimer.toFixed(1)}s 后自动结算`;
+      this.els.reviveWalletText.textContent = `可用金币：${totalAvail}（钱包 ${this.shop.coins} + 本局 ${sim.coins}）`;
+
+      const hasCard = sim.reviveCardStock > 0;
+      this.els.reviveCardBtn.classList.toggle('hidden', !hasCard);
+      if (hasCard) {
+        this.els.reviveCardBtn.textContent = `❤️ 使用复活卡免费复活 (剩 ${sim.reviveCardStock} 张)`;
+      }
+
+      this.els.reviveCoinBtn.disabled = !canAfford;
+      this.els.reviveCoinBtn.textContent = canAfford
+        ? `🪙 消耗 ${cost} 金币立即复活`
+        : `🪙 金币不足 (需 ${cost} 金币)`;
+    }
 
     // Menu & shop coin badges
     this.els.menuBest.textContent = String(this.bestScore).padStart(6, '0');
@@ -408,9 +452,16 @@ export class GameUI {
     for (const meta of POWERUP_META) {
       const rem = sim.powerups[meta.key];
       if (rem > 0) {
+        const shieldBonus =
+          meta.key === 'hoverboard'
+            ? sim.boardAbility === 'long_shield' || sim.boardAbility === 'all_star'
+              ? 5
+              : sim.boardAbility === 'shield_plus_3'
+                ? 3
+                : 0
+            : 0;
         const baseDur =
-          (sim.powerupDurations?.[meta.key] || POWERUP_DURATIONS[meta.key]) +
-          (meta.key === 'hoverboard' && sim.boardAbility === 'long_shield' ? 5 : 0);
+          (sim.powerupDurations?.[meta.key] || POWERUP_DURATIONS[meta.key]) + shieldBonus;
         const pct = Math.min(100, Math.max(0, (rem / baseDur) * 100));
         powerHtml += `
           <div class="powerup-bar-item">

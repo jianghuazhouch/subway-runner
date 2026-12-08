@@ -134,6 +134,8 @@ function testBarrierCollisions() {
   sim1.nextPatternZ = -9999;
   sim1.addObstacle({ type: 'low_barrier', lane: 0, z: -2.0, length: 0.85 });
   advanceSim(sim1, 0.3);
+  assert.equal(sim1.status, 'revive');
+  sim1.finishToGameOver();
   assert.equal(sim1.status, 'gameover');
 
   const sim2 = new GameSimulation({ rng: createDeterministicRng(4) });
@@ -154,7 +156,7 @@ function testBarrierCollisions() {
   sim3.nextPatternZ = -9999;
   sim3.addObstacle({ type: 'high_barrier', lane: 0, z: -2.0, length: 0.85 });
   advanceSim(sim3, 0.3);
-  assert.equal(sim3.status, 'gameover');
+  assert.equal(sim3.status, 'revive');
 
   const sim4 = new GameSimulation({ rng: createDeterministicRng(5) });
   sim4.startRun('comfort');
@@ -174,7 +176,7 @@ function testBarrierCollisions() {
   sim5.nextPatternZ = -9999;
   sim5.addObstacle({ type: 'tall_barrier', lane: 0, z: -2.0, length: 0.85 });
   advanceSim(sim5, 0.3);
-  assert.equal(sim5.status, 'gameover');
+  assert.equal(sim5.status, 'revive');
 }
 
 function testStumbleAndGuardCatch() {
@@ -197,10 +199,48 @@ function testStumbleAndGuardCatch() {
   advanceSim(sim, 0.8);
   assert.ok(sim.guard.closeness > 0.45);
 
-  // Second side stumble while guard is close -> caught!
+  // Second side stumble while guard is close -> caught (enters revive prompt)!
   sim.addObstacle({ type: 'train', lane: 1, z: -4.0, length: TRAIN_LENGTH });
   sim.moveRight();
   advanceSim(sim, 0.16);
+  assert.equal(sim.status, 'revive');
+}
+
+function testReviveFlowAndEscalatingCost() {
+  const sim = new GameSimulation({ rng: createDeterministicRng(11) });
+  sim.startRun('comfort', { reviveCardStock: 1 });
+  sim.status = 'playing';
+  sim.obstacles = [];
+  sim.nextPatternZ = -9999;
+
+  assert.equal(sim.getReviveCost(), 30);
+  sim.addObstacle({ type: 'tall_barrier', lane: 0, z: -2.0, length: 0.85 });
+  advanceSim(sim, 0.3);
+  assert.equal(sim.status, 'revive');
+
+  // Revive using revive card
+  assert.equal(sim.revive({ useCard: true }), true);
+  assert.equal(sim.status, 'playing');
+  assert.equal(sim.reviveCardStock, 0);
+  assert.equal(sim.reviveCount, 1);
+  assert.equal(sim.getReviveCost(), 60);
+  assert.ok(sim.player.graceTimer >= 2.0);
+  assert.equal(sim.obstacles.length, 0);
+
+  // Grace expires, crash again -> revive cost doubles
+  advanceSim(sim, 2.3);
+  sim.addObstacle({ type: 'tall_barrier', lane: 0, z: -2.0, length: 0.85 });
+  advanceSim(sim, 0.3);
+  assert.equal(sim.status, 'revive');
+  assert.equal(sim.revive({ useCard: false }), true);
+  assert.equal(sim.getReviveCost(), 120);
+
+  // Let 5s revive countdown expire automatically -> gameover
+  advanceSim(sim, 2.3);
+  sim.addObstacle({ type: 'tall_barrier', lane: 0, z: -2.0, length: 0.85 });
+  advanceSim(sim, 0.3);
+  assert.equal(sim.status, 'revive');
+  advanceSim(sim, 5.2);
   assert.equal(sim.status, 'gameover');
 }
 
@@ -296,5 +336,6 @@ testStumbleAndGuardCatch();
 testHoverboardProtection();
 testCoinsMagnetMultiplierAndJetpack();
 testProceduralGeneratorAlwaysPassable();
+testReviveFlowAndEscalatingCost();
 
-console.log('All simulation tests passed (8/8 suites).');
+console.log('All simulation tests passed (9/9 suites).');

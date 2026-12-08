@@ -71,6 +71,8 @@ export const POWERUP_DURATIONS = {
 
 export const INITIAL_HOVERBOARD_STOCK = 3;
 export const INTRO_DURATION = 0.85;
+export const REVIVE_COUNTDOWN = 5.0;
+export const REVIVE_BASE_COST = 30;
 
 // Spawning & recycling
 export const SPAWN_AHEAD_Z = -165;
