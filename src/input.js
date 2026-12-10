@@ -5,6 +5,13 @@ export function attachInputHandlers({ canvas, onAction }) {
   let lastTapTime = 0;
 
   function handleKeyDown(e) {
+    if (
+      e.target &&
+      (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable)
+    ) {
+      return;
+    }
+
     const code = e.code;
     if (
       code === 'ArrowLeft' ||

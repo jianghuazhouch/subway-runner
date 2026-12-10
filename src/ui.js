@@ -6,8 +6,6 @@ import {
   SHOP_UPGRADES,
 } from './shop.js';
 
-const STORAGE_BEST_KEY = 'subway_dash_best_score_v1';
-
 const POWERUP_META = [
   { key: 'hoverboard', label: '滑板护盾', icon: '🛹', color: '#00e5ff' },
   { key: 'jetpack', label: '喷射背包', icon: '🚀', color: '#ff3b7f' },
@@ -18,6 +16,7 @@ const POWERUP_META = [
 
 export class GameUI {
   constructor({
+    auth,
     shop,
     onStart,
     onRestart,
@@ -32,7 +31,11 @@ export class GameUI {
     onReviveCoins,
     onReviveCard,
     onReviveSkip,
+    onAuthSuccess,
+    onLogout,
+    onImportSave,
   }) {
+    this.auth = auth;
     this.shop = shop;
     this.callbacks = {
       onStart,
@@ -48,12 +51,16 @@ export class GameUI {
       onReviveCoins,
       onReviveCard,
       onReviveSkip,
+      onAuthSuccess,
+      onLogout,
+      onImportSave,
     };
 
-    this.bestScore = Number(localStorage.getItem(STORAGE_BEST_KEY) || 0);
     this.runCoinsBanked = false;
     this.isNewRecord = false;
     this.shopOpen = false;
+    this.transferOpen = false;
+    this.authMode = 'login';
     this.activeShopTab = 'consumables';
     this.toastTimer = null;
 
@@ -73,7 +80,23 @@ export class GameUI {
       boosterCount: document.getElementById('booster-count'),
       powerupList: document.getElementById('powerup-list'),
 
+      authOverlay: document.getElementById('auth-overlay'),
+      authTabs: document.getElementById('auth-tabs'),
+      authForm: document.getElementById('auth-form'),
+      authUsername: document.getElementById('auth-username'),
+      authPassword: document.getElementById('auth-password'),
+      authConfirmWrap: document.getElementById('auth-confirm-wrap'),
+      authConfirmPassword: document.getElementById('auth-confirm-password'),
+      authError: document.getElementById('auth-error'),
+      authSubmitBtn: document.getElementById('auth-submit-btn'),
+      authSavedWrap: document.getElementById('auth-saved-wrap'),
+      authSavedUsers: document.getElementById('auth-saved-users'),
+
       menuOverlay: document.getElementById('menu-overlay'),
+      menuAccountName: document.getElementById('menu-account-name'),
+      menuAccountStats: document.getElementById('menu-account-stats'),
+      openTransferBtn: document.getElementById('open-transfer-btn'),
+      logoutBtn: document.getElementById('logout-btn'),
       menuBest: document.getElementById('menu-best'),
       menuTotalCoins: document.getElementById('menu-total-coins'),
       menuSpeedOptions: document.getElementById('menu-speed-options'),
@@ -103,6 +126,14 @@ export class GameUI {
       shopToast: document.getElementById('shop-toast'),
       shopGrid: document.getElementById('shop-grid'),
 
+      transferOverlay: document.getElementById('transfer-overlay'),
+      closeTransferBtn: document.getElementById('close-transfer-btn'),
+      transferExportCode: document.getElementById('transfer-export-code'),
+      copyTransferBtn: document.getElementById('copy-transfer-btn'),
+      transferImportCode: document.getElementById('transfer-import-code'),
+      importTransferBtn: document.getElementById('import-transfer-btn'),
+      transferMsg: document.getElementById('transfer-msg'),
+
       reviveOverlay: document.getElementById('revive-overlay'),
       reviveTimerBar: document.getElementById('revive-timer-bar'),
       reviveTimerText: document.getElementById('revive-timer-text'),
@@ -115,6 +146,8 @@ export class GameUI {
     this.renderSpeedButtons(this.els.menuSpeedOptions);
     this.renderSpeedButtons(this.els.pauseSpeedOptions);
     this.bindEvents();
+    this.setAuthMode('login');
+    this.renderAuthUsers();
     this.renderShop();
   }
 
@@ -131,9 +164,130 @@ export class GameUI {
     }
   }
 
+  setAuthMode(mode) {
+    this.authMode = mode === 'register' ? 'register' : 'login';
+    const tabs = this.els.authTabs.querySelectorAll('.auth-tab');
+    for (const btn of tabs) {
+      btn.classList.toggle('active', btn.dataset.authMode === this.authMode);
+    }
+    this.els.authConfirmWrap.classList.toggle('hidden', this.authMode !== 'register');
+    this.els.authSubmitBtn.textContent =
+      this.authMode === 'register' ? '注册账号并登录' : '登录并开始游戏';
+    this.els.authError.classList.add('hidden');
+    this.els.authPassword.setAttribute(
+      'autocomplete',
+      this.authMode === 'register' ? 'new-password' : 'current-password'
+    );
+  }
+
+  renderAuthUsers() {
+    if (!this.auth) return;
+    const users = this.auth.listUsers();
+    this.els.authSavedWrap.classList.toggle('hidden', users.length === 0);
+    const wrap = this.els.authSavedUsers;
+    wrap.innerHTML = '';
+    for (const u of users) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'saved-user-chip';
+      chip.textContent = `👤 ${u.displayName}`;
+      chip.addEventListener('click', () => {
+        this.setAuthMode('login');
+        this.els.authUsername.value = u.displayName;
+        this.els.authPassword.value = '';
+        this.els.authError.classList.add('hidden');
+        this.els.authPassword.focus();
+      });
+      wrap.appendChild(chip);
+    }
+  }
+
   bindEvents() {
+    // Auth events
+    const authTabs = this.els.authTabs.querySelectorAll('.auth-tab');
+    for (const btn of authTabs) {
+      btn.addEventListener('click', () => this.setAuthMode(btn.dataset.authMode));
+    }
+
+    this.els.authForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!this.auth) return;
+      const username = this.els.authUsername.value;
+      const password = this.els.authPassword.value;
+      const confirm = this.els.authConfirmPassword.value;
+      const res =
+        this.authMode === 'register'
+          ? this.auth.register(username, password, confirm)
+          : this.auth.login(username, password);
+
+      if (!res.ok) {
+        this.els.authError.textContent = res.error;
+        this.els.authError.classList.remove('hidden');
+        return;
+      }
+
+      this.els.authError.classList.add('hidden');
+      this.els.authPassword.value = '';
+      this.els.authConfirmPassword.value = '';
+      this.renderAuthUsers();
+      this.callbacks.onAuthSuccess?.(res.user);
+      this.renderShop();
+    });
+
+    this.els.logoutBtn.addEventListener('click', () => {
+      this.shopOpen = false;
+      this.transferOpen = false;
+      this.callbacks.onLogout?.();
+      this.renderAuthUsers();
+      this.setAuthMode('login');
+    });
+
+    // Save Transfer events
+    this.els.openTransferBtn.addEventListener('click', () => this.openTransferModal());
+    this.els.closeTransferBtn.addEventListener('click', () => this.closeTransferModal());
+
+    this.els.copyTransferBtn.addEventListener('click', async () => {
+      const code = this.els.transferExportCode.value;
+      if (!code) return;
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(code);
+        } else {
+          this.els.transferExportCode.select();
+          document.execCommand('copy');
+        }
+        this.showTransferMsg('存档码已复制到剪贴板！');
+      } catch {
+        this.els.transferExportCode.select();
+        this.showTransferMsg('请长按或按 Ctrl+C 复制上方存档码');
+      }
+    });
+
+    this.els.importTransferBtn.addEventListener('click', () => {
+      const user = this.auth?.getCurrentUser();
+      if (!user) return;
+      const raw = this.els.transferImportCode.value;
+      const res = this.auth.parseTransferCode(raw);
+      if (!res.ok) {
+        this.showTransferMsg(res.error, true);
+        return;
+      }
+      this.auth.saveProfile(user.userKey, res.data.profile);
+      this.shop.importState(res.data.shop);
+      this.renderShop();
+      this.els.transferExportCode.value = this.auth.exportTransferCode(
+        user.userKey,
+        this.shop.exportState()
+      );
+      this.els.transferImportCode.value = '';
+      this.callbacks.onImportSave?.();
+      this.showTransferMsg('存档恢复成功！金币、皮肤与最高纪录已同步。');
+    });
+
+    // Gameplay / HUD / Modals
     this.els.startBtn.addEventListener('click', () => {
       this.shopOpen = false;
+      this.transferOpen = false;
       this.callbacks.onStart();
     });
     this.els.pauseBtn.addEventListener('click', () => this.callbacks.onPauseToggle());
@@ -147,6 +301,7 @@ export class GameUI {
     this.els.pauseMenuBtn.addEventListener('click', () => this.callbacks.onMenu());
     this.els.restartBtn.addEventListener('click', () => {
       this.shopOpen = false;
+      this.transferOpen = false;
       this.callbacks.onRestart();
     });
     this.els.goMenuBtn.addEventListener('click', () => this.callbacks.onMenu());
@@ -167,8 +322,32 @@ export class GameUI {
     }
   }
 
+  openTransferModal() {
+    const user = this.auth?.getCurrentUser();
+    if (!user) return;
+    this.transferOpen = true;
+    this.shopOpen = false;
+    this.els.transferExportCode.value = this.auth.exportTransferCode(
+      user.userKey,
+      this.shop.exportState()
+    );
+    this.els.transferImportCode.value = '';
+    this.els.transferMsg.classList.add('hidden');
+  }
+
+  closeTransferModal() {
+    this.transferOpen = false;
+  }
+
+  showTransferMsg(msg, isError = false) {
+    this.els.transferMsg.textContent = msg;
+    this.els.transferMsg.classList.toggle('error', isError);
+    this.els.transferMsg.classList.remove('hidden');
+  }
+
   openShop() {
     this.shopOpen = true;
+    this.transferOpen = false;
     this.renderShop();
   }
 
@@ -367,31 +546,65 @@ export class GameUI {
   update(sim) {
     this.syncSpeedSelection(sim.speedMode);
 
+    const currentUser = this.auth?.getCurrentUser();
+    const loggedIn = Boolean(currentUser);
+
+    if (!loggedIn) {
+      this.els.authOverlay.classList.remove('hidden');
+      this.els.menuOverlay.classList.add('hidden');
+      this.els.shopOverlay.classList.add('hidden');
+      this.els.transferOverlay.classList.add('hidden');
+      this.els.pauseOverlay.classList.add('hidden');
+      this.els.reviveOverlay.classList.add('hidden');
+      this.els.gameoverOverlay.classList.add('hidden');
+      this.els.hud.classList.add('hidden');
+      return;
+    }
+
+    this.els.authOverlay.classList.add('hidden');
+
     if (sim.status === 'playing' || sim.status === 'intro') {
       this.runCoinsBanked = false;
       this.isNewRecord = false;
       this.shopOpen = false;
+      this.transferOpen = false;
     }
 
     if (sim.status === 'gameover' && !this.runCoinsBanked) {
       this.runCoinsBanked = true;
-      const finalScore = Math.floor(sim.score);
-      if (finalScore > this.bestScore) {
-        this.bestScore = finalScore;
-        this.isNewRecord = true;
-        localStorage.setItem(STORAGE_BEST_KEY, String(this.bestScore));
-      }
       this.shop.addCoins(sim.coins);
+      const res = this.auth.recordRunResult(currentUser.userKey, {
+        score: sim.score,
+        distance: sim.distance,
+        speedMode: sim.speedMode,
+      });
+      this.isNewRecord = res.isNewRecord;
       this.renderShop();
     }
 
+    const profile = this.auth.getProfile(currentUser.userKey);
+
     // Visibility of screens
-    this.els.shopOverlay.classList.toggle('hidden', !this.shopOpen);
-    this.els.menuOverlay.classList.toggle('hidden', this.shopOpen || sim.status !== 'menu');
+    this.els.transferOverlay.classList.toggle('hidden', !this.transferOpen);
+    this.els.shopOverlay.classList.toggle('hidden', this.transferOpen || !this.shopOpen);
+    this.els.menuOverlay.classList.toggle(
+      'hidden',
+      this.transferOpen || this.shopOpen || sim.status !== 'menu'
+    );
     this.els.pauseOverlay.classList.toggle('hidden', sim.status !== 'paused');
     this.els.reviveOverlay.classList.toggle('hidden', sim.status !== 'revive');
-    this.els.gameoverOverlay.classList.toggle('hidden', this.shopOpen || sim.status !== 'gameover');
+    this.els.gameoverOverlay.classList.toggle(
+      'hidden',
+      this.transferOpen || this.shopOpen || sim.status !== 'gameover'
+    );
     this.els.hud.classList.toggle('hidden', sim.status === 'menu');
+
+    // Account bar & menu badges
+    this.els.menuAccountName.textContent = `👤 ${currentUser.displayName}`;
+    this.els.menuAccountStats.textContent = `已跑 ${profile.totalRuns} 局 · ${profile.totalDistance} m`;
+    this.els.menuBest.textContent = String(profile.bestScore).padStart(6, '0');
+    this.els.menuTotalCoins.textContent = String(this.shop.coins);
+    this.els.shopCoinsValue.textContent = String(this.shop.coins);
 
     if (sim.status === 'revive') {
       const pct = Math.min(100, Math.max(0, (sim.reviveTimer / REVIVE_COUNTDOWN) * 100));
@@ -414,11 +627,6 @@ export class GameUI {
         ? `🪙 消耗 ${cost} 金币立即复活`
         : `🪙 金币不足 (需 ${cost} 金币)`;
     }
-
-    // Menu & shop coin badges
-    this.els.menuBest.textContent = String(this.bestScore).padStart(6, '0');
-    this.els.menuTotalCoins.textContent = String(this.shop.coins);
-    this.els.shopCoinsValue.textContent = String(this.shop.coins);
 
     // HUD values
     this.els.scoreValue.textContent = String(Math.floor(sim.score)).padStart(6, '0');
@@ -482,7 +690,7 @@ export class GameUI {
       this.els.goScore.textContent = String(Math.floor(sim.score)).padStart(6, '0');
       this.els.goDistance.textContent = `${Math.floor(sim.distance)} m`;
       this.els.goCoins.textContent = String(sim.coins);
-      this.els.goBest.textContent = String(this.bestScore).padStart(6, '0');
+      this.els.goBest.textContent = String(profile.bestScore).padStart(6, '0');
       this.els.goNewRecord.classList.toggle('hidden', !this.isNewRecord);
     }
   }

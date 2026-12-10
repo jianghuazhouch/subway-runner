@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "test": "node tests/simulation.test.js && node tests/shop.test.js"
+    "test": "node tests/simulation.test.js && node tests/shop.test.js && node tests/auth.test.js"
   },
   "dependencies": {
     "three": "^0.174.0"

@@ -61,8 +61,78 @@
         </div>
       </div>
 
+      <!-- Auth (Login / Register) Overlay -->
+      <div id="auth-overlay" class="overlay hidden">
+        <div class="title-banner">
+          <div class="title-tag">3D 城市铁道跑酷</div>
+          <h1 class="game-title">
+            <span class="title-cn">地铁跑酷</span>
+            <span class="title-en">SUBWAY DASH</span>
+          </h1>
+        </div>
+
+        <div class="menu-card auth-card">
+          <div id="auth-tabs" class="auth-tabs">
+            <button type="button" class="auth-tab active" data-auth-mode="login">登录账号</button>
+            <button type="button" class="auth-tab" data-auth-mode="register">注册新账号</button>
+          </div>
+
+          <form id="auth-form" class="auth-form" novalidate>
+            <label class="auth-field">
+              <span class="auth-label">用户名</span>
+              <input
+                id="auth-username"
+                class="auth-input"
+                type="text"
+                maxlength="16"
+                autocomplete="username"
+                placeholder="输入 2-16 位用户名"
+                required
+              />
+            </label>
+
+            <label class="auth-field">
+              <span class="auth-label">密码</span>
+              <input
+                id="auth-password"
+                class="auth-input"
+                type="password"
+                maxlength="24"
+                autocomplete="current-password"
+                placeholder="输入 4-24 位密码"
+                required
+              />
+            </label>
+
+            <label id="auth-confirm-wrap" class="auth-field hidden">
+              <span class="auth-label">确认密码</span>
+              <input
+                id="auth-confirm-password"
+                class="auth-input"
+                type="password"
+                maxlength="24"
+                autocomplete="new-password"
+                placeholder="再次输入密码"
+              />
+            </label>
+
+            <div id="auth-error" class="auth-error hidden"></div>
+            <button id="auth-submit-btn" class="play-btn" type="submit">登录并开始游戏</button>
+          </form>
+
+          <div id="auth-saved-wrap" class="auth-saved-wrap hidden">
+            <div class="auth-saved-label">本机已保存账号（点选快速填入）：</div>
+            <div id="auth-saved-users" class="auth-saved-users"></div>
+          </div>
+
+          <div class="auth-hint">
+            同设备多账号独立保存金币、皮肤、升级与最高分，登录后可在主界面导出存档码跨设备迁移。
+          </div>
+        </div>
+      </div>
+
       <!-- Title / Menu Overlay -->
-      <div id="menu-overlay" class="overlay">
+      <div id="menu-overlay" class="overlay hidden">
         <div class="title-banner">
           <div class="title-tag">3D 城市铁道跑酷</div>
           <h1 class="game-title">
@@ -72,6 +142,17 @@
         </div>
 
         <div class="menu-card">
+          <div class="account-bar">
+            <div class="account-info">
+              <span class="account-name" id="menu-account-name">👤 游客</span>
+              <span class="account-stats" id="menu-account-stats">已跑 0 局 · 0 m</span>
+            </div>
+            <div class="account-actions">
+              <button id="open-transfer-btn" class="mini-pill-btn" type="button">📦 存档码</button>
+              <button id="logout-btn" class="mini-pill-btn warn" type="button">切换账号</button>
+            </div>
+          </div>
+
           <div class="record-row">
             <div class="record-chip">
               <span class="record-label">最高纪录</span>
@@ -191,6 +272,35 @@
 
           <div id="shop-toast" class="shop-toast hidden"></div>
           <div id="shop-grid" class="shop-grid"></div>
+        </div>
+      </div>
+
+      <!-- Save Transfer Code Overlay -->
+      <div id="transfer-overlay" class="overlay hidden">
+        <div class="modal-card transfer-card">
+          <div class="shop-header">
+            <h2 class="shop-title">📦 跨设备存档码</h2>
+            <button id="close-transfer-btn" class="shop-close-btn" type="button" aria-label="关闭存档码窗口">✕</button>
+          </div>
+
+          <div class="transfer-section">
+            <div class="transfer-label">导出当前账号记忆（包含金币、皮肤、滑板、升级与最高分）：</div>
+            <textarea id="transfer-export-code" class="transfer-textarea" readonly rows="3"></textarea>
+            <button id="copy-transfer-btn" class="secondary-btn" type="button">复制存档码</button>
+          </div>
+
+          <div class="transfer-section">
+            <div class="transfer-label">导入存档码覆盖当前账号：</div>
+            <textarea
+              id="transfer-import-code"
+              class="transfer-textarea"
+              rows="3"
+              placeholder="粘贴 SD1:... 存档码"
+            ></textarea>
+            <button id="import-transfer-btn" class="play-btn" type="button">导入并恢复存档</button>
+          </div>
+
+          <div id="transfer-msg" class="transfer-msg hidden"></div>
         </div>
       </div>
     </div>

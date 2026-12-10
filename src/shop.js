@@ -323,16 +323,30 @@ export const SHOP_BOARDS = [
 ];
 
 export class ShopStore {
-  constructor(storage = globalThis.localStorage) {
+  constructor(storage = globalThis.localStorage, userKey = null) {
     this.storage = storage;
+    this.userKey = userKey || null;
+    this.state = this.load();
+  }
+
+  getCoinsKey() {
+    return this.userKey ? `subway_dash_user_${this.userKey}_coins_v1` : STORAGE_COINS_KEY;
+  }
+
+  getShopKey() {
+    return this.userKey ? `subway_dash_user_${this.userKey}_shop_v1` : STORAGE_SHOP_KEY;
+  }
+
+  setActiveUser(userKey) {
+    this.userKey = userKey || null;
     this.state = this.load();
   }
 
   load() {
-    const savedCoins = Number(this.storage?.getItem(STORAGE_COINS_KEY) || 0);
+    const savedCoins = Number(this.storage?.getItem(this.getCoinsKey()) || 0);
     let parsed = null;
     try {
-      const raw = this.storage?.getItem(STORAGE_SHOP_KEY);
+      const raw = this.storage?.getItem(this.getShopKey());
       if (raw) parsed = JSON.parse(raw);
     } catch {
       parsed = null;
@@ -384,9 +398,9 @@ export class ShopStore {
 
   save() {
     if (!this.storage) return;
-    this.storage.setItem(STORAGE_COINS_KEY, String(this.state.coins));
+    this.storage.setItem(this.getCoinsKey(), String(this.state.coins));
     this.storage.setItem(
-      STORAGE_SHOP_KEY,
+      this.getShopKey(),
       JSON.stringify({
         inventory: this.state.inventory,
         upgrades: this.state.upgrades,
@@ -396,6 +410,61 @@ export class ShopStore {
         equippedBoard: this.state.equippedBoard,
       })
     );
+  }
+
+  exportState() {
+    return {
+      coins: this.state.coins,
+      inventory: { ...this.state.inventory },
+      upgrades: { ...this.state.upgrades },
+      ownedSkins: [...this.state.ownedSkins],
+      equippedSkin: this.state.equippedSkin,
+      ownedBoards: [...this.state.ownedBoards],
+      equippedBoard: this.state.equippedBoard,
+    };
+  }
+
+  importState(data) {
+    if (!data || typeof data !== 'object') return false;
+    const validSkins = new Set(SHOP_SKINS.map((s) => s.id));
+    const validBoards = new Set(SHOP_BOARDS.map((b) => b.id));
+
+    const ownedSkins = Array.isArray(data.ownedSkins)
+      ? data.ownedSkins.filter((id) => validSkins.has(id))
+      : ['classic_jake'];
+    if (!ownedSkins.includes('classic_jake')) ownedSkins.unshift('classic_jake');
+
+    const ownedBoards = Array.isArray(data.ownedBoards)
+      ? data.ownedBoards.filter((id) => validBoards.has(id))
+      : ['neon_cyan'];
+    if (!ownedBoards.includes('neon_cyan')) ownedBoards.unshift('neon_cyan');
+
+    const inv = data.inventory || {};
+    const upg = data.upgrades || {};
+
+    this.state = {
+      coins: Math.max(0, Math.floor(Number(data.coins || 0))),
+      inventory: {
+        hoverboards: Math.max(0, Math.floor(Number(inv.hoverboards ?? INITIAL_HOVERBOARD_STOCK))),
+        reviveCards: Math.max(0, Math.floor(Number(inv.reviveCards ?? 0))),
+        headstarts: Math.max(0, Math.floor(Number(inv.headstarts ?? 0))),
+        boosters: Math.max(0, Math.floor(Number(inv.boosters ?? 0))),
+      },
+      upgrades: {
+        jetpack: Math.min(5, Math.max(0, Math.floor(Number(upg.jetpack ?? 0)))),
+        sneakers: Math.min(5, Math.max(0, Math.floor(Number(upg.sneakers ?? 0)))),
+        magnet: Math.min(5, Math.max(0, Math.floor(Number(upg.magnet ?? 0)))),
+        multiplier: Math.min(5, Math.max(0, Math.floor(Number(upg.multiplier ?? 0)))),
+        hoverboard: Math.min(5, Math.max(0, Math.floor(Number(upg.hoverboard ?? 0)))),
+        score_mult: Math.min(5, Math.max(0, Math.floor(Number(upg.score_mult ?? 0)))),
+      },
+      ownedSkins,
+      equippedSkin: ownedSkins.includes(data.equippedSkin) ? data.equippedSkin : 'classic_jake',
+      ownedBoards,
+      equippedBoard: ownedBoards.includes(data.equippedBoard) ? data.equippedBoard : 'neon_cyan',
+    };
+    this.save();
+    return true;
   }
 
   get coins() {

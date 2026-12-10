@@ -17,6 +17,12 @@
   -webkit-user-select: none;
 }
 
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 html,
 body {
   margin: 0;
@@ -544,13 +550,16 @@ kbd {
 }
 
 @media (min-width: 820px) {
+  #auth-overlay,
   #menu-overlay,
-  #shop-overlay {
+  #shop-overlay,
+  #transfer-overlay {
     align-items: flex-end;
     padding-right: clamp(28px, 6vw, 72px);
     background: linear-gradient(90deg, rgba(10, 22, 42, 0.05) 0%, rgba(10, 22, 42, 0.14) 45%, rgba(10, 22, 42, 0.52) 100%);
   }
 
+  #auth-overlay .title-banner,
   #menu-overlay .title-banner {
     width: min(460px, 94vw);
   }
@@ -887,4 +896,216 @@ kbd {
   box-shadow: none;
   color: rgba(255, 255, 255, 0.55);
   cursor: not-allowed;
+}
+
+/* Auth & Account Bar & Transfer Modal */
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.auth-tab {
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+  color: #cfe8ff;
+  border-radius: 12px;
+  padding: 9px 8px;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.auth-tab.active {
+  background: linear-gradient(180deg, #2ec8ff, #0b84d8);
+  border-color: #ffffff;
+  color: #ffffff;
+  box-shadow: 0 3px 0 #07528c;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.auth-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: #bfe4ff;
+}
+
+.auth-input,
+.transfer-textarea {
+  width: 100%;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(10, 18, 34, 0.72);
+  color: #ffffff;
+  padding: 10px 12px;
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+}
+
+.auth-input:focus,
+.transfer-textarea:focus {
+  border-color: #2ec8ff;
+}
+
+.auth-error {
+  background: rgba(229, 57, 53, 0.24);
+  border: 2px solid #ff5252;
+  color: #ffd8d8;
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.auth-saved-wrap {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.auth-saved-label {
+  font-size: 12px;
+  color: #bfe4ff;
+  margin-bottom: 6px;
+}
+
+.auth-saved-users {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.saved-user-chip {
+  border: 1.5px solid rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.saved-user-chip:hover {
+  background: rgba(46, 200, 255, 0.35);
+  border-color: #ffffff;
+}
+
+.auth-hint {
+  margin-top: 12px;
+  font-size: 11px;
+  color: #a7cce8;
+  text-align: center;
+  line-height: 1.45;
+}
+
+.account-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-radius: 14px;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+}
+
+.account-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.account-name {
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffd52e;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-stats {
+  font-size: 11px;
+  color: #cfe8ff;
+}
+
+.account-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.mini-pill-btn {
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  background: rgba(46, 200, 255, 0.25);
+  color: #ffffff;
+  border-radius: 10px;
+  padding: 5px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.mini-pill-btn.warn {
+  background: rgba(255, 82, 82, 0.25);
+}
+
+.mini-pill-btn:hover {
+  filter: brightness(1.15);
+}
+
+.transfer-card {
+  width: min(490px, 95vw);
+}
+
+.transfer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.transfer-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #bfe4ff;
+}
+
+.transfer-textarea {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  resize: none;
+}
+
+.transfer-msg {
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  background: rgba(40, 199, 111, 0.22);
+  border: 2px solid #42d42a;
+  color: #dcffe4;
+}
+
+.transfer-msg.error {
+  background: rgba(229, 57, 53, 0.24);
+  border-color: #ff5252;
+  color: #ffd8d8;
 }

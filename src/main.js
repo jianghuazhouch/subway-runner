@@ -3,18 +3,32 @@ import { SubwayRenderer } from './renderer.js';
 import { SoundEngine } from './audio.js';
 import { attachInputHandlers } from './input.js';
 import { GameUI } from './ui.js';
-import { ShopStore } from './shop.js';
+import { SHOP_BOARDS, SHOP_SKINS, ShopStore } from './shop.js';
+import { AccountManager } from './auth.js';
+import { DEFAULT_SPEED_MODE } from './constants.js';
 
 const canvas = document.getElementById('game-canvas');
-const shop = new ShopStore();
+const auth = new AccountManager();
+const initialUser = auth.getCurrentUser();
+const shop = new ShopStore(globalThis.localStorage, initialUser?.userKey || null);
 const sim = new GameSimulation();
 const renderer = new SubwayRenderer(canvas);
 const sound = new SoundEngine();
 
-function syncCosmetics() {
-  renderer.applyCosmetics(shop.getEquippedSkin(), shop.getEquippedBoard());
+function applyActiveUserState(user) {
+  if (user) {
+    shop.setActiveUser(user.userKey);
+    const profile = auth.getProfile(user.userKey);
+    sim.setSpeedMode(profile.preferredSpeedMode || DEFAULT_SPEED_MODE);
+    renderer.applyCosmetics(shop.getEquippedSkin(), shop.getEquippedBoard());
+  } else {
+    shop.setActiveUser(null);
+    sim.setSpeedMode(DEFAULT_SPEED_MODE);
+    renderer.applyCosmetics(SHOP_SKINS[0], SHOP_BOARDS[0]);
+  }
 }
-syncCosmetics();
+
+applyActiveUserState(initialUser);
 
 function handleReviveWithCoins() {
   sound.unlock();
@@ -40,13 +54,16 @@ function handleReviveWithCard() {
 }
 
 const ui = new GameUI({
+  auth,
   shop,
   onStart: () => {
     sound.unlock();
+    if (!auth.getCurrentUser()) return;
     sim.startRun(sim.speedMode, shop.buildRunLoadout());
   },
   onRestart: () => {
     sound.unlock();
+    if (!auth.getCurrentUser()) return;
     sim.startRun(sim.speedMode, shop.buildRunLoadout());
   },
   onPauseToggle: () => {
@@ -58,6 +75,10 @@ const ui = new GameUI({
   },
   onSpeedChange: (mode) => {
     sim.setSpeedMode(mode);
+    const user = auth.getCurrentUser();
+    if (user) {
+      auth.saveProfile(user.userKey, { preferredSpeedMode: mode });
+    }
   },
   onMuteToggle: () => {
     sound.setMuted(!sound.muted);
@@ -78,7 +99,7 @@ const ui = new GameUI({
   onShopChange: (isPurchase) => {
     sound.unlock();
     if (isPurchase) sound.playPurchase();
-    syncCosmetics();
+    renderer.applyCosmetics(shop.getEquippedSkin(), shop.getEquippedBoard());
   },
   onReviveCoins: handleReviveWithCoins,
   onReviveCard: handleReviveWithCard,
@@ -86,12 +107,31 @@ const ui = new GameUI({
     sound.unlock();
     sim.finishToGameOver();
   },
+  onAuthSuccess: (user) => {
+    sound.unlock();
+    sound.playPurchase();
+    sim.resetToMenu();
+    applyActiveUserState(user);
+  },
+  onLogout: () => {
+    sim.resetToMenu();
+    auth.logout();
+    applyActiveUserState(null);
+  },
+  onImportSave: () => {
+    sound.unlock();
+    sound.playPurchase();
+    const user = auth.getCurrentUser();
+    if (user) applyActiveUserState(user);
+  },
 });
 
 attachInputHandlers({
   canvas,
   onAction: (action) => {
     sound.unlock();
+    if (!auth.getCurrentUser()) return;
+
     if (sim.status === 'revive') {
       if (action === 'hoverboard' || action === 'confirm') {
         if (!handleReviveWithCard()) {
@@ -111,13 +151,15 @@ attachInputHandlers({
     else if (action === 'headstart') sim.activateHeadstart();
     else if (action === 'booster') sim.activateScoreBooster();
     else if (action === 'pause') {
-      if (ui.shopOpen) {
+      if (ui.transferOpen) {
+        ui.closeTransferModal();
+      } else if (ui.shopOpen) {
         ui.closeShop();
       } else {
         sim.togglePause();
       }
     } else if (action === 'confirm') {
-      if (ui.shopOpen) return;
+      if (ui.shopOpen || ui.transferOpen) return;
       if (sim.status === 'menu' || sim.status === 'gameover') {
         sim.startRun(sim.speedMode, shop.buildRunLoadout());
       } else if (sim.status === 'paused') {
@@ -132,6 +174,7 @@ window.addEventListener('resize', () => renderer.resize());
 // Expose read-only debug/test hooks without affecting gameplay
 window.__SUBWAY_SIM__ = sim;
 window.__SUBWAY_SHOP__ = shop;
+window.__SUBWAY_AUTH__ = auth;
 
 let lastTime = performance.now();
 function frame(now) {
